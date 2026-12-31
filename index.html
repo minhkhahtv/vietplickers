@@ -1,0 +1,2114 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#1e3a8a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>VietPlickers Pro — Quét Thẻ Lớp Học Thông Minh</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tab-btn.active {
+      background-color: #2563eb;
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+    }
+    .mode-pill.active {
+      background-color: #0f172a;
+      color: #ffffff;
+    }
+    .card-grid-item {
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .bar-fill {
+      transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    /* Chuyên biệt cho in thẻ A4 sắc nét, ẩn toàn bộ giao diện ứng dụng */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 8mm;
+      }
+      body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      #print-area {
+        display: block !important;
+      }
+      .print-page {
+        page-break-after: always;
+        break-after: page;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-around;
+        align-items: center;
+        min-height: 275mm;
+        width: 100%;
+      }
+      .print-page:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+      .aruco-print-card {
+        border: 1.5px dashed #94a3b8 !important;
+        box-shadow: none !important;
+        break-inside: avoid;
+      }
+    }
+    .toast-enter {
+      animation: toastSlide 0.25s ease-out forwards;
+    }
+    @keyframes toastSlide {
+      from { transform: translateY(16px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- THANH ĐIỀU HƯỚNG CHÍNH -->
+  <header class="no-print sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white flex items-center justify-center shadow-sm">
+          <i data-lucide="scan-line" class="w-5 h-5"></i>
+        </div>
+        <div class="leading-tight">
+          <h1 class="font-extrabold text-base sm:text-lg tracking-tight text-slate-900">VietPlickers <span class="text-blue-600">Pro</span></h1>
+          <p class="text-[11px] text-slate-500 hidden sm:block">Quét thẻ ArUco 4 chiều • Đồng bộ 2 thiết bị</p>
+        </div>
+      </div>
+
+      <nav class="flex items-center gap-1 overflow-x-auto py-1" id="main-nav">
+        <button data-tab="live" class="tab-btn active px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap transition">
+          <i data-lucide="presentation" class="w-4 h-4"></i><span>Trình chiếu</span>
+        </button>
+        <button data-tab="classes" class="tab-btn px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-100 flex items-center gap-1.5 whitespace-nowrap transition">
+          <i data-lucide="users" class="w-4 h-4"></i><span>Lớp học</span>
+        </button>
+        <button data-tab="questions" class="tab-btn px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-100 flex items-center gap-1.5 whitespace-nowrap transition">
+          <i data-lucide="help-circle" class="w-4 h-4"></i><span>Câu hỏi</span>
+        </button>
+        <button data-tab="cards" class="tab-btn px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-100 flex items-center gap-1.5 whitespace-nowrap transition">
+          <i data-lucide="printer" class="w-4 h-4"></i><span>In thẻ</span>
+        </button>
+        <button data-tab="settings" class="tab-btn px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-100 flex items-center gap-1.5 whitespace-nowrap transition">
+          <i data-lucide="settings" class="w-4 h-4"></i><span>Cài đặt</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- NỘI DUNG CHÍNH -->
+  <main class="no-print flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5">
+
+    <!-- ==================== TAB 1: TRÌNH CHIẾU & QUÉT ==================== -->
+    <section id="tab-live" class="tab-panel space-y-4">
+      <!-- Thanh chọn chế độ + Lớp + Câu hỏi -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div class="inline-flex bg-slate-100 p-1 rounded-xl gap-1" id="mode-switcher">
+          <button data-mode="single" class="mode-pill active px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+            <i data-lucide="monitor-smartphone" class="w-4 h-4"></i> 1 Thiết bị
+          </button>
+          <button data-mode="host" class="mode-pill px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1.5 transition">
+            <i data-lucide="tv" class="w-4 h-4"></i> Tivi (Host)
+          </button>
+          <button data-mode="scanner" class="mode-pill px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1.5 transition">
+            <i data-lucide="smartphone" class="w-4 h-4"></i> Điện thoại Quét
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="live-class-select" class="text-xs sm:text-sm font-medium bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 focus:ring-2 focus:ring-blue-500 outline-none"></select>
+          <button id="btn-sound-toggle" class="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100" title="Bật/Tắt âm thanh">
+            <i data-lucide="volume-2" class="w-4 h-4"></i>
+          </button>
+          <button id="btn-export-csv" class="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Xuất Excel
+          </button>
+        </div>
+      </div>
+
+      <!-- Thanh đồng bộ Firebase cho Chế độ Host (Tivi) -->
+      <div id="host-sync-bar" class="hidden bg-indigo-50 border border-indigo-200 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+            <i data-lucide="radio" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <div class="text-xs font-semibold text-indigo-700 uppercase tracking-wider">Chế độ Tivi trình chiếu (Firebase Sync)</div>
+            <div id="host-status-text" class="text-sm text-slate-700">Nhấn <strong>Tạo phòng</strong> để lấy mã 4 số ghép nối với điện thoại.</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <div id="host-room-badge" class="hidden px-4 py-1.5 rounded-xl bg-white border-2 border-indigo-500 font-black text-xl tracking-widest text-indigo-700">----</div>
+          <button id="btn-host-start" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold flex items-center gap-1.5 shadow-sm transition">
+            <i data-lucide="wifi" class="w-4 h-4"></i> Tạo phòng đồng bộ
+          </button>
+          <button id="btn-host-stop" class="hidden px-3 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-700 text-sm font-semibold transition">
+            Ngắt kết nối
+          </button>
+        </div>
+      </div>
+
+      <!-- Thanh đồng bộ Firebase cho Chế độ Scanner (Điện thoại) -->
+      <div id="scanner-sync-bar" class="hidden bg-blue-50 border border-blue-200 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <i data-lucide="smartphone" class="w-5 h-5 text-blue-600 shrink-0"></i>
+          <div>
+            <div class="text-xs font-semibold text-blue-700 uppercase">Kết nối với Tivi lớp học</div>
+            <div id="scanner-status-text" class="text-xs sm:text-sm text-slate-600">Nhập mã phòng 4 số hiển thị trên Tivi</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <input id="scanner-room-input" type="text" maxlength="4" inputmode="numeric" placeholder="VD: 4829" class="w-28 text-center font-extrabold text-lg tracking-widest px-3 py-1.5 rounded-xl border border-blue-300 bg-white focus:ring-2 focus:ring-blue-500 outline-none">
+          <button id="btn-scanner-join" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition">
+            Kết nối
+          </button>
+          <button id="btn-scanner-leave" class="hidden px-3 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-sm font-semibold transition">
+            Rời phòng
+          </button>
+        </div>
+      </div>
+
+      <!-- Bố cục chính màn hình Live -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+        <!-- CỘT TRÁI (7 cột): CÂU HỎI & CAMERA / KẾT QUẢ -->
+        <div class="lg:col-span-7 space-y-4">
+          <!-- Thẻ hiển thị Câu hỏi -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <span id="live-q-badge" class="px-3 py-1 rounded-full bg-blue-100 text-blue-800 text-xs font-bold">Câu 1 / 5</span>
+              <div class="flex items-center gap-1.5">
+                <button id="btn-prev-q" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1 transition">
+                  <i data-lucide="chevron-left" class="w-4 h-4"></i> Câu trước
+                </button>
+                <button id="btn-next-q" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1 transition">
+                  Câu sau <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+
+            <h2 id="live-q-text" class="text-lg sm:text-2xl font-extrabold text-slate-900 leading-snug mb-4"></h2>
+
+            <div id="live-options-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+          </div>
+
+          <!-- Khu vực Camera Quét Thẻ (Hiện ở chế độ 1 Thiết bị & Điện thoại Quét) -->
+          <div id="camera-panel" class="bg-slate-900 rounded-2xl overflow-hidden shadow-md border border-slate-800">
+            <div class="px-4 py-2.5 bg-slate-800/90 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2 text-white text-xs sm:text-sm font-semibold">
+                <span id="cam-dot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+                <span id="cam-status-label">Camera đang tắt</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button id="btn-cam-start" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-1.5 transition">
+                  <i data-lucide="camera" class="w-3.5 h-3.5"></i> Bật Camera quét
+                </button>
+                <button id="btn-cam-flip" class="hidden px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold flex items-center gap-1 transition" title="Đổi camera trước/sau">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Đổi Cam
+                </button>
+                <button id="btn-cam-stop" class="hidden px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1 transition">
+                  <i data-lucide="camera-off" class="w-3.5 h-3.5"></i> Tắt
+                </button>
+              </div>
+            </div>
+
+            <div class="relative aspect-video bg-slate-950 flex items-center justify-center overflow-hidden">
+              <video id="scanner-video" class="hidden" playsinline muted></video>
+              <canvas id="scanner-canvas" class="w-full h-full object-contain"></canvas>
+              <div id="camera-placeholder" class="absolute inset-0 flex flex-col items-center justify-center text-slate-400 p-4 text-center">
+                <i data-lucide="scan" class="w-12 h-12 mb-2 text-slate-500"></i>
+                <p class="text-sm font-medium text-slate-300">Bấm <strong>Bật Camera quét</strong> để quét thẻ ArUco 4 chiều</p>
+                <p class="text-xs text-slate-400 mt-1">Học sinh xoay đáp án A/B/C/D lên đỉnh trên cùng • Mọi hình ảnh xử lý cục bộ 100%</p>
+                <div class="mt-3 flex flex-wrap justify-center gap-2">
+                  <button id="btn-sim-scan" class="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-semibold flex items-center gap-1.5 transition">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Giả lập quét cả lớp (Test nhanh)
+                  </button>
+                  <label class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition">
+                    <i data-lucide="image" class="w-3.5 h-3.5"></i> Test quét từ ảnh thẻ
+                    <input id="input-test-image" type="file" accept="image/*" class="hidden">
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Thanh nhật ký thẻ vừa nhận diện -->
+            <div class="px-4 py-2 bg-slate-900 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
+              <span id="last-detected-msg">Chưa có thẻ nào được quét trong câu này.</span>
+              <span id="fps-badge" class="font-mono text-[11px] text-slate-500"></span>
+            </div>
+          </div>
+
+          <!-- Bảng Điều Khiển Nhịp Sư Phạm 3 Bước (Đang quét -> Biểu đồ -> Vinh danh) -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Nhịp hiển thị lớp học (Chuẩn Thông tư 27)</div>
+              <button id="btn-clear-responses" class="text-xs font-semibold text-rose-600 hover:text-rose-700 flex items-center gap-1">
+                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Quét lại câu này
+              </button>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <button data-stage="scanning" class="stage-btn px-3 py-2.5 rounded-xl border-2 text-xs sm:text-sm font-bold flex flex-col sm:flex-row items-center justify-center gap-1.5 transition">
+                <i data-lucide="eye-off" class="w-4 h-4"></i><span>1. Đang quét</span>
+              </button>
+              <button data-stage="chart" class="stage-btn px-3 py-2.5 rounded-xl border-2 text-xs sm:text-sm font-bold flex flex-col sm:flex-row items-center justify-center gap-1.5 transition">
+                <i data-lucide="bar-chart-3" class="w-4 h-4"></i><span>2. Biểu đồ</span>
+              </button>
+              <button data-stage="honor" class="stage-btn px-3 py-2.5 rounded-xl border-2 text-xs sm:text-sm font-bold flex flex-col sm:flex-row items-center justify-center gap-1.5 transition">
+                <i data-lucide="trophy" class="w-4 h-4"></i><span>3. Vinh danh</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Khu vực Biểu đồ 4 cột (Hiện ở Bước 2 & 3) -->
+          <div id="chart-card" class="hidden bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="bar-chart-2" class="w-5 h-5 text-blue-600"></i> Thống kê lựa chọn của cả lớp
+              </h3>
+              <span id="chart-accuracy-pill" class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800"></span>
+            </div>
+            <div id="chart-bars" class="space-y-2.5"></div>
+          </div>
+
+          <!-- Bảng Vàng Vinh Danh (Hiện ở Bước 3 - CHỈ hiện tên HS trả lời đúng!) -->
+          <div id="honor-card" class="hidden bg-gradient-to-br from-amber-50 via-yellow-50 to-orange-50 rounded-2xl border-2 border-amber-300 p-5 shadow-md">
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-amber-400 text-white flex items-center justify-center shadow">
+                  <i data-lucide="award" class="w-6 h-6"></i>
+                </div>
+                <div>
+                  <h3 class="font-black text-lg sm:text-xl text-amber-900">BẢNG VÀNG VINH DANH</h3>
+                  <p class="text-xs text-amber-700 font-medium">Chúc mừng các bạn có câu trả lời chính xác!</p>
+                </div>
+              </div>
+              <span id="honor-count-badge" class="px-3 py-1 rounded-full bg-amber-500 text-white font-extrabold text-sm shadow-sm">0 bạn</span>
+            </div>
+            <div id="honor-names-list" class="flex flex-wrap gap-2"></div>
+          </div>
+        </div>
+
+        <!-- CỘT PHẢI (5 cột): DANH SÁCH HỌC SINH ĐÃ QUÉT -->
+        <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
+                <i data-lucide="clipboard-check" class="w-4 h-4 text-blue-600"></i>
+                <span id="roster-title">Trạng thái quét thẻ</span>
+              </h3>
+              <p id="roster-subtitle" class="text-xs text-slate-500">Ẩn đáp án trên màn hình lớn để tránh nhìn bài nhau</p>
+            </div>
+            <div class="text-right">
+              <span id="scanned-counter" class="text-lg font-extrabold text-blue-600">0/0</span>
+              <div class="text-[11px] text-slate-400">đã quét</div>
+            </div>
+          </div>
+
+          <!-- Tùy chọn bí mật cho giáo viên (chỉ hiện chi tiết đáp án trên điện thoại quét) -->
+          <div id="teacher-peek-bar" class="mb-3 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
+            <span class="text-slate-600 font-medium">Xem kín đáp án từng em (chỉ GV xem):</span>
+            <label class="inline-flex items-center cursor-pointer">
+              <input id="toggle-teacher-peek" type="checkbox" class="sr-only peer">
+              <div class="w-9 h-5 bg-slate-300 peer-checked:bg-blue-600 rounded-full relative transition after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+            </label>
+          </div>
+
+          <div id="live-student-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2 max-h-[540px] overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: QUẢN LÝ LỚP HỌC ==================== -->
+    <section id="tab-classes" class="tab-panel hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- Danh sách các lớp -->
+        <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+          <h2 class="font-bold text-slate-900 flex items-center gap-2">
+            <i data-lucide="folder-kanban" class="w-5 h-5 text-blue-600"></i> Danh sách lớp
+          </h2>
+          <div class="flex gap-2">
+            <input id="new-class-name" type="text" placeholder="VD: Lớp 3.2 - Âm nhạc" class="flex-1 text-sm px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none">
+            <button id="btn-add-class" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shrink-0 transition">
+              + Thêm
+            </button>
+          </div>
+          <div id="class-list-container" class="space-y-1.5"></div>
+        </div>
+
+        <!-- Nhập học sinh từ Excel & Xem số thẻ -->
+        <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-bold text-slate-900 text-base">Học sinh lớp: <span id="editing-class-title" class="text-blue-600"></span></h2>
+              <p class="text-xs text-slate-500">Dán thẳng cột tên từ Excel (mỗi học sinh 1 dòng, tối đa 50 em). Thứ tự dòng = Số thẻ ArUco.</p>
+            </div>
+            <span id="student-count-badge" class="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">0 / 50 thẻ</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="space-y-2">
+              <label class="text-xs font-bold text-slate-600 uppercase">Dán danh sách từ Excel vào đây</label>
+              <textarea id="excel-paste-input" rows="12" placeholder="Nguyễn Minh Anh&#10;Trần Gia Bảo&#10;Lê Ngọc Hân&#10;..." class="w-full text-sm p-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none font-mono"></textarea>
+              <div class="flex gap-2">
+                <button id="btn-save-students" class="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold flex items-center justify-center gap-1.5 shadow-sm transition">
+                  <i data-lucide="save" class="w-4 h-4"></i> Lưu & Gán số thẻ
+                </button>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <label class="text-xs font-bold text-slate-600 uppercase">Bảng đối chiếu Số thẻ ↔ Học sinh</label>
+              <div id="student-mapping-preview" class="border border-slate-200 rounded-xl p-2.5 h-[288px] overflow-y-auto space-y-1.5 bg-slate-50"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: QUẢN LÝ CÂU HỎI ==================== -->
+    <section id="tab-questions" class="tab-panel hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- Form thêm / sửa câu hỏi -->
+        <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 id="q-form-title" class="font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="plus-circle" class="w-5 h-5 text-blue-600"></i> Thêm câu hỏi mới
+            </h2>
+            <button id="btn-q-cancel-edit" class="hidden text-xs font-semibold text-slate-500 hover:text-slate-700">Hủy sửa</button>
+          </div>
+
+          <input type="hidden" id="q-edit-index" value="-1">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Nội dung câu hỏi</label>
+            <textarea id="q-input-text" rows="2" placeholder="Nhập câu hỏi tiếng Việt có dấu..." class="w-full text-sm p-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs font-bold text-blue-700 mb-1">Đáp án A</label>
+              <input id="q-input-a" type="text" placeholder="Lựa chọn A" class="w-full text-sm px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-emerald-700 mb-1">Đáp án B</label>
+              <input id="q-input-b" type="text" placeholder="Lựa chọn B" class="w-full text-sm px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-amber-700 mb-1">Đáp án C</label>
+              <input id="q-input-c" type="text" placeholder="Lựa chọn C" class="w-full text-sm px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none">
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-purple-700 mb-1">Đáp án D</label>
+              <input id="q-input-d" type="text" placeholder="Lựa chọn D" class="w-full text-sm px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none">
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Đáp án đúng</label>
+            <div class="grid grid-cols-4 gap-2" id="q-correct-selector">
+              <label class="cursor-pointer"><input type="radio" name="q-correct" value="A" checked class="peer sr-only"><div class="py-2 text-center rounded-xl border-2 border-slate-200 peer-checked:border-blue-600 peer-checked:bg-blue-50 font-extrabold text-sm">A</div></label>
+              <label class="cursor-pointer"><input type="radio" name="q-correct" value="B" class="peer sr-only"><div class="py-2 text-center rounded-xl border-2 border-slate-200 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 font-extrabold text-sm">B</div></label>
+              <label class="cursor-pointer"><input type="radio" name="q-correct" value="C" class="peer sr-only"><div class="py-2 text-center rounded-xl border-2 border-slate-200 peer-checked:border-amber-600 peer-checked:bg-amber-50 font-extrabold text-sm">C</div></label>
+              <label class="cursor-pointer"><input type="radio" name="q-correct" value="D" class="peer sr-only"><div class="py-2 text-center rounded-xl border-2 border-slate-200 peer-checked:border-purple-600 peer-checked:bg-purple-50 font-extrabold text-sm">D</div></label>
+            </div>
+          </div>
+
+          <button id="btn-save-question" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold flex items-center justify-center gap-1.5 shadow-sm transition">
+            <i data-lucide="check" class="w-4 h-4"></i> Lưu câu hỏi
+          </button>
+        </div>
+
+        <!-- Danh sách bộ câu hỏi hiện tại -->
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-bold text-slate-900">Bộ câu hỏi trong tiết (<span id="q-total-count">0</span> câu)</h2>
+              <p class="text-xs text-slate-500">Không giới hạn số câu • Tự động lưu trên thiết bị</p>
+            </div>
+            <button id="btn-reset-sample-q" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">
+              Nạp lại 5 câu mẫu
+            </button>
+          </div>
+          <div id="questions-list-container" class="space-y-2.5 max-h-[500px] overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: IN THẺ ARUCO 4X4 ==================== -->
+    <section id="tab-cards" class="tab-panel hidden space-y-4">
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 class="font-bold text-slate-900 text-base sm:text-lg flex items-center gap-2">
+              <i data-lucide="qr-code" class="w-5 h-5 text-blue-600"></i> Máy Tạo & In Bộ Thẻ ArUco 4×4 (Chuẩn OpenCV DICT_4X4_50)
+            </h2>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Chữ A, B, C, D cỡ lớn dễ nhìn cho học sinh Tiểu học. Nên in trên giấy bìa trắng mờ 180–200gsm và <strong>không ép plastic bóng</strong>.</p>
+          </div>
+          <button id="btn-print-cards" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm flex items-center gap-2 shadow-sm transition">
+            <i data-lucide="printer" class="w-4 h-4"></i> In bộ thẻ / Lưu PDF
+          </button>
+        </div>
+
+        <div class="mt-4 pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Từ số thẻ</label>
+            <input id="card-from" type="number" min="1" max="50" value="1" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Đến số thẻ (tối đa 50)</label>
+            <input id="card-to" type="number" min="1" max="50" value="12" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Bố cục trang A4</label>
+            <select id="card-layout" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white">
+              <option value="2">2 thẻ / trang A4 (Tiêu chuẩn)</option>
+              <option value="1">1 thẻ / trang A4 (Cỡ siêu lớn)</option>
+            </select>
+          </div>
+          <div class="flex items-end">
+            <button id="btn-render-cards" class="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition">
+              Cập nhật bản xem trước
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bản xem trước thẻ trên màn hình -->
+      <div id="cards-screen-preview" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- ==================== TAB 5: CÀI ĐẶT FIREBASE & HƯỚNG DẪN ==================== -->
+    <section id="tab-settings" class="tab-panel hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- Cấu hình Firebase Realtime Database -->
+        <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+              <i data-lucide="database" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <h2 class="font-bold text-slate-900">Cấu hình Firebase Realtime Database</h2>
+              <p class="text-xs text-slate-500">Chỉ cần dán đúng 1 đường dẫn Database URL (dùng cho chế độ 2 thiết bị)</p>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <label class="block text-xs font-bold text-slate-700">Realtime Database URL</label>
+            <input id="firebase-url-input" type="url" placeholder="https://ten-du-an-default-rtdb.asia-southeast1.firebasedatabase.app" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none font-mono">
+            <p class="text-[11px] text-slate-500">Lưu ý: Không cần nhập mật khẩu hay API key phức tạp. Chế độ 1 thiết bị chạy Offline hoàn toàn không cần điền mục này.</p>
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            <button id="btn-save-firebase" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold flex items-center gap-1.5 transition">
+              <i data-lucide="save" class="w-4 h-4"></i> Lưu cấu hình
+            </button>
+            <button id="btn-test-firebase" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="activity" class="w-4 h-4"></i> Kiểm tra kết nối
+            </button>
+          </div>
+
+          <div id="firebase-test-result" class="hidden text-xs p-3 rounded-xl font-medium"></div>
+
+          <div class="pt-3 border-t border-slate-100">
+            <h3 class="text-xs font-bold uppercase text-slate-500 mb-2">Quy tắc bảo mật (Rules) dán vào Firebase</h3>
+            <pre class="bg-slate-900 text-emerald-300 text-xs p-3 rounded-xl overflow-x-auto font-mono">{
+  "rules": {
+    "rooms": {
+      "$roomId": {
+        ".read": true,
+        ".write": true
+      }
+    }
+  }
+}</pre>
+          </div>
+        </div>
+
+        <!-- Hướng dẫn nhanh tạo Firebase & GitHub Pages -->
+        <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4 text-sm text-slate-700">
+          <h2 class="font-bold text-slate-900 text-base flex items-center gap-2">
+            <i data-lucide="book-open" class="w-5 h-5 text-blue-600"></i> Hướng dẫn triển khai miễn phí trong 5 phút
+          </h2>
+
+          <div class="space-y-2">
+            <h3 class="font-bold text-blue-700">Phần 1: Tạo Firebase Realtime Database (Miễn phí)</h3>
+            <ol class="list-decimal list-inside space-y-1 text-xs sm:text-sm leading-relaxed">
+              <li>Vào <strong>console.firebase.google.com</strong>, đăng nhập Google -> bấm <strong>Add project</strong> -> đặt tên (VD: <code>vietplickers</code>) -> tắt Google Analytics -> <strong>Create project</strong>.</li>
+              <li>Menu trái chọn <strong>Build -> Realtime Database -> Create Database</strong>.</li>
+              <li>Chọn máy chủ <strong>Singapore (asia-southeast1)</strong> cho tốc độ nhanh nhất ở Việt Nam -> chọn <strong>Start in test mode</strong> -> bấm <strong>Enable</strong>.</li>
+              <li>Copy đường link dạng <code>https://...firebasedatabase.app</code> ở đầu bảng dữ liệu và dán vào ô bên trái.</li>
+              <li>Vào tab <strong>Rules</strong>, dán đoạn mã JSON bên trái rồi bấm <strong>Publish</strong> để không bị hết hạn sau 30 ngày.</li>
+            </ol>
+          </div>
+
+          <div class="space-y-2 pt-2 border-t border-slate-100">
+            <h3 class="font-bold text-emerald-700">Phần 2: Đưa lên GitHub Pages để mở Camera trên Android</h3>
+            <ol class="list-decimal list-inside space-y-1 text-xs sm:text-sm leading-relaxed">
+              <li>Đăng nhập <strong>github.com</strong> -> bấm dấu <strong>+</strong> -> <strong>New repository</strong> -> đặt tên <code>vietplickers</code> -> chọn <strong>Public</strong> -> <strong>Create repository</strong>.</li>
+              <li>Bấm <strong>uploading an existing file</strong> -> đổi tên file này thành <code>index.html</code> rồi kéo thả vào -> bấm <strong>Commit changes</strong>.</li>
+              <li>Vào tab <strong>Settings -> Pages</strong> -> mục Branch chọn <strong>main</strong> -> bấm <strong>Save</strong>.</li>
+              <li>Chờ 1 phút, GitHub sẽ cấp link <code>https://ten-cua-ban.github.io/vietplickers/</code>. Mở link đó trên Chrome điện thoại -> chọn menu 3 chấm -> <strong>Thêm vào màn hình chính</strong> là thành App độc lập!</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- KHU VỰC IN THẺ (CHỈ HIỆN KHI BẤM IN A4) -->
+  <div id="print-area" class="hidden"></div>
+
+  <!-- TOAST THÔNG BÁO -->
+  <div id="toast-container" class="no-print fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+  <script>
+    /* =========================================================================
+       1. BẢNG MÃ ARUCO CHÍNH THỨC OPENCV DICT_4X4_50 (50 THẺ, ĐỘ TIN CẬY CAO)
+       ========================================================================= */
+    const ARUCO_4X4_50 = [
+      0xb532, 0x0f9a, 0x332d, 0x9946, 0x549e, 0x79cd, 0x9e2e, 0xc4f2, 0xfeda, 0xcf56,
+      0xf991, 0x11a7, 0x0eb7, 0x2a0f, 0x24b1, 0x263e, 0x4665, 0x6600, 0x6c5e, 0x76af,
+      0x868b, 0xb02b, 0xccd5, 0xdd82, 0xfe47, 0x9471, 0xace4, 0xa554, 0x2123, 0x346f,
+      0x4415, 0x57b2, 0x9ecf, 0xf0cb, 0x08ae, 0x0929, 0x1875, 0x04ff, 0x0df6, 0x1c5a,
+      0x1718, 0x2a28, 0x328c, 0x38b2, 0x24e8, 0x2eeb, 0x2d3f, 0x4b64, 0x502e, 0x5013
+    ];
+
+    function rotateBits90CW(bits) {
+      let out = 0;
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          const oldR = 3 - c;
+          const oldC = r;
+          const bit = (bits >> (15 - (oldR * 4 + oldC))) & 1;
+          out = (out << 1) | bit;
+        }
+      }
+      return out;
+    }
+
+    // Tiền tính toán bảng tra 50 thẻ x 4 góc xoay = 200 mẫu
+    const ARUCO_LOOKUP = [];
+    for (let id = 0; id < ARUCO_4X4_50.length; id++) {
+      let b = ARUCO_4X4_50[id];
+      for (let rot = 0; rot < 4; rot++) {
+        ARUCO_LOOKUP.push({ id: id + 1, rot, code: b });
+        b = rotateBits90CW(b);
+      }
+    }
+
+    function hammingDistance16(a, b) {
+      let x = a ^ b;
+      let dist = 0;
+      while (x) {
+        dist += x & 1;
+        x >>= 1;
+      }
+      return dist;
+    }
+
+    /* =========================================================================
+       2. BỘ NHẬN DIỆN ARUCO THUẦN JAVASCRIPT (CHẠY CỤC BỘ 100% TRONG TRÌNH DUYỆT)
+       ========================================================================= */
+    const ArucoDetector = (() => {
+      function detect(imageData) {
+        const w = imageData.width;
+        const h = imageData.height;
+        const data = imageData.data;
+        const n = w * h;
+
+        // 1. Chuyển ảnh xám + Integral Image để phân ngưỡng thích nghi cực nhanh
+        const gray = new Uint8Array(n);
+        const integral = new Int32Array((w + 1) * (h + 1));
+        const stride = w + 1;
+
+        for (let y = 0; y < h; y++) {
+          let rowSum = 0;
+          const yOff = y * w;
+          const iOff = (y + 1) * stride;
+          const prevOff = y * stride;
+          for (let x = 0; x < w; x++) {
+            const p = (yOff + x) * 4;
+            const g = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
+            gray[yOff + x] = g;
+            rowSum += g;
+            integral[iOff + x + 1] = integral[prevOff + x + 1] + rowSum;
+          }
+        }
+
+        // 2. Adaptive threshold (tìm vùng tối = viền đen của thẻ ArUco)
+        const bin = new Uint8Array(n);
+        const halfWin = Math.max(7, Math.floor(Math.min(w, h) / 40));
+        const C = 8;
+        for (let y = 0; y < h; y++) {
+          const y1 = Math.max(0, y - halfWin);
+          const y2 = Math.min(h - 1, y + halfWin);
+          const r1 = y1 * stride;
+          const r2 = (y2 + 1) * stride;
+          const yOff = y * w;
+          for (let x = 0; x < w; x++) {
+            const x1 = Math.max(0, x - halfWin);
+            const x2 = Math.min(w - 1, x + halfWin);
+            const area = (x2 - x1 + 1) * (y2 - y1 + 1);
+            const sum = integral[r2 + x2 + 1] - integral[r1 + x2 + 1] - integral[r2 + x1] + integral[r1 + x1];
+            bin[yOff + x] = (gray[yOff + x] * area < sum - C * area) ? 1 : 0;
+          }
+        }
+
+        // 3. Tìm vùng liên thông (Connected Components) trên ảnh nhị phân
+        const visited = new Uint8Array(n);
+        const queue = new Int32Array(n);
+        const minPixels = Math.max(120, Math.floor(n * 0.0004));
+        const maxPixels = Math.floor(n * 0.35);
+        const candidates = [];
+
+        for (let y = 2; y < h - 2; y += 2) {
+          const yOff = y * w;
+          for (let x = 2; x < w - 2; x += 2) {
+            const idx = yOff + x;
+            if (bin[idx] !== 1 || visited[idx]) continue;
+
+            // BFS tìm vùng đen liên thông & các điểm biên
+            let head = 0, tail = 0;
+            queue[tail++] = idx;
+            visited[idx] = 1;
+            let minX = x, maxX = x, minY = y, maxY = y;
+            let count = 0;
+            const borderPts = [];
+
+            while (head < tail) {
+              const cur = queue[head++];
+              const cx = cur % w;
+              const cy = (cur - cx) / w;
+              count++;
+              if (cx < minX) minX = cx;
+              if (cx > maxX) maxX = cx;
+              if (cy < minY) minY = cy;
+              if (cy > maxY) maxY = cy;
+
+              let isBorder = false;
+              // 4-neighbors
+              if (cx > 0) {
+                const nb = cur - 1;
+                if (bin[nb] === 1) { if (!visited[nb]) { visited[nb] = 1; queue[tail++] = nb; } }
+                else isBorder = true;
+              }
+              if (cx < w - 1) {
+                const nb = cur + 1;
+                if (bin[nb] === 1) { if (!visited[nb]) { visited[nb] = 1; queue[tail++] = nb; } }
+                else isBorder = true;
+              }
+              if (cy > 0) {
+                const nb = cur - w;
+                if (bin[nb] === 1) { if (!visited[nb]) { visited[nb] = 1; queue[tail++] = nb; } }
+                else isBorder = true;
+              }
+              if (cy < h - 1) {
+                const nb = cur + w;
+                if (bin[nb] === 1) { if (!visited[nb]) { visited[nb] = 1; queue[tail++] = nb; } }
+                else isBorder = true;
+              }
+              if (isBorder) borderPts.push(cx, cy);
+            }
+
+            const bw = maxX - minX + 1;
+            const bh = maxY - minY + 1;
+            if (count < minPixels || count > maxPixels) continue;
+            if (bw < 18 || bh < 18) continue;
+            const ratio = bw / bh;
+            if (ratio < 0.45 || ratio > 2.2) continue;
+
+            // Tìm 4 đỉnh tứ giác từ các điểm biên bằng phương pháp cực trị tổ hợp (x+y, x-y) + tinh chỉnh
+            const corners = findQuadCorners(borderPts);
+            if (!corners) continue;
+
+            // Kiểm tra diện tích tứ giác hợp lệ
+            const quadArea = polygonArea(corners);
+            if (quadArea < 300) continue;
+
+            candidates.push(corners);
+          }
+        }
+
+        // 4. Giải mã từng ứng viên tứ giác bằng lấy mẫu lưới 6x6
+        const results = [];
+        const seenIds = new Set();
+
+        for (const corners of candidates) {
+          const decoded = decodeQuad(gray, w, h, corners);
+          if (decoded && !seenIds.has(decoded.id)) {
+            seenIds.add(decoded.id);
+            results.push(decoded);
+          }
+        }
+        return results;
+      }
+
+      function findQuadCorners(pts) {
+        const len = pts.length;
+        if (len < 16) return null;
+        // Tìm 4 điểm cực trị ban đầu theo tổng và hiệu tọa độ
+        let tlX = 0, tlY = 0, minSum = Infinity;
+        let brX = 0, brY = 0, maxSum = -Infinity;
+        let trX = 0, trY = 0, maxDiff = -Infinity;
+        let blX = 0, blY = 0, minDiff = Infinity;
+
+        for (let i = 0; i < len; i += 2) {
+          const x = pts[i], y = pts[i + 1];
+          const s = x + y;
+          const d = x - y;
+          if (s < minSum) { minSum = s; tlX = x; tlY = y; }
+          if (s > maxSum) { maxSum = s; brX = x; brY = y; }
+          if (d > maxDiff) { maxDiff = d; trX = x; trY = y; }
+          if (d < minDiff) { minDiff = d; blX = x; blY = y; }
+        }
+
+        // Nếu thẻ bị xoay ~45 độ, cực trị (x+y)/(x-y) sẽ chập nhau -> kiểm tra thêm cực trị (x, y)
+        const c1 = [{ x: tlX, y: tlY }, { x: trX, y: trY }, { x: brX, y: brY }, { x: blX, y: blY }];
+        const a1 = polygonArea(c1);
+
+        let minX = Infinity, minXp = null, maxX = -Infinity, maxXp = null;
+        let minY = Infinity, minYp = null, maxY = -Infinity, maxYp = null;
+        for (let i = 0; i < len; i += 2) {
+          const x = pts[i], y = pts[i + 1];
+          if (x < minX) { minX = x; minXp = { x, y }; }
+          if (x > maxX) { maxX = x; maxXp = { x, y }; }
+          if (y < minY) { minY = y; minYp = { x, y }; }
+          if (y > maxY) { maxY = y; maxYp = { x, y }; }
+        }
+        const c2 = [minYp, maxXp, maxYp, minXp];
+        const a2 = polygonArea(c2);
+
+        const best = a2 > a1 * 1.08 ? c2 : c1;
+        // Kiểm tra không có 2 đỉnh nào quá sát nhau
+        for (let i = 0; i < 4; i++) {
+          const p = best[i], q = best[(i + 1) % 4];
+          if (Math.hypot(p.x - q.x, p.y - q.y) < 12) return null;
+        }
+        return best;
+      }
+
+      function polygonArea(c) {
+        let sum = 0;
+        for (let i = 0; i < 4; i++) {
+          const j = (i + 1) % 4;
+          sum += c[i].x * c[j].y - c[j].x * c[i].y;
+        }
+        return Math.abs(sum) * 0.5;
+      }
+
+      function sampleBilinearCell(gray, w, h, c, u0, v0, u1, v1) {
+        // Lấy mẫu 3x3 điểm trong ô để chống nhiễu hạt camera
+        let sum = 0, cnt = 0;
+        for (let sy = 0; sy < 3; sy++) {
+          const v = v0 + (v1 - v0) * (0.25 + sy * 0.25);
+          for (let sx = 0; sx < 3; sx++) {
+            const u = u0 + (u1 - u0) * (0.25 + sx * 0.25);
+            const x = (1 - u) * (1 - v) * c[0].x + u * (1 - v) * c[1].x + u * v * c[2].x + (1 - u) * v * c[3].x;
+            const y = (1 - u) * (1 - v) * c[0].y + u * (1 - v) * c[1].y + u * v * c[2].y + (1 - u) * v * c[3].y;
+            const ix = Math.round(x), iy = Math.round(y);
+            if (ix >= 0 && ix < w && iy >= 0 && iy < h) {
+              sum += gray[iy * w + ix];
+              cnt++;
+            }
+          }
+        }
+        return cnt ? sum / cnt : 255;
+      }
+
+      function decodeQuad(gray, w, h, c) {
+        // Lấy giá trị độ sáng của lưới 6x6 ô
+        const vals = new Float32Array(36);
+        let minV = 255, maxV = 0;
+        for (let r = 0; r < 6; r++) {
+          for (let col = 0; col < 6; col++) {
+            const v = sampleBilinearCell(gray, w, h, c, col / 6, r / 6, (col + 1) / 6, (r + 1) / 6);
+            vals[r * 6 + col] = v;
+            if (v < minV) minV = v;
+            if (v > maxV) maxV = v;
+          }
+        }
+
+        // Độ tương phản quá thấp -> bỏ qua
+        if (maxV - minV < 38) return null;
+        const thresh = (minV + maxV) * 0.5;
+
+        // Kiểm tra viền đen ngoài cùng (20 ô viền phải tối, cho phép sai tối đa 2 ô do góc nghiêng)
+        let borderErrors = 0;
+        for (let r = 0; r < 6; r++) {
+          for (let col = 0; col < 6; col++) {
+            if (r === 0 || r === 5 || col === 0 || col === 5) {
+              if (vals[r * 6 + col] > thresh) borderErrors++;
+            }
+          }
+        }
+        if (borderErrors > 2) return null;
+
+        // Đọc 16 bit lõi bên trong (4x4)
+        let bits = 0;
+        for (let r = 1; r <= 4; r++) {
+          for (let col = 1; col <= 4; col++) {
+            const bit = vals[r * 6 + col] > thresh ? 1 : 0;
+            bits = (bits << 1) | bit;
+          }
+        }
+
+        // Đối chiếu với bảng ARUCO_LOOKUP (cho phép sửa lỗi tối đa 1 bit)
+        let bestMatch = null;
+        let bestDist = 2;
+        for (let i = 0; i < ARUCO_LOOKUP.length; i++) {
+          const entry = ARUCO_LOOKUP[i];
+          const d = hammingDistance16(bits, entry.code);
+          if (d < bestDist) {
+            bestDist = d;
+            bestMatch = entry;
+            if (d === 0) break;
+          }
+        }
+        if (!bestMatch) return null;
+
+        // Xác định góc xoay thực của cạnh trên (A) trong ảnh camera:
+        // Khi thẻ gốc (rot=0) được xoay CW `rot` lần trong hệ tọa độ tứ giác c[0..3],
+        // thì đỉnh Trên-Trái gốc (canonical TL) nằm ở c[rot], và Trên-Phải gốc nằm ở c[(rot+1)%4].
+        const pTL = c[bestMatch.rot];
+        const pTR = c[(bestMatch.rot + 1) % 4];
+        const angleDeg = Math.atan2(pTR.y - pTL.y, pTR.x - pTL.x) * (180 / Math.PI);
+
+        // Quy ước in thẻ:
+        // Cạnh TRÊN gốc = A (angle ~ 0°)
+        // Cạnh PHẢI gốc = B (khi xoay B lên đỉnh -> xoay thẻ 90° ngược chiều kim đồng hồ -> angle ~ -90°)
+        // Cạnh DƯỚI gốc = C (khi xoay C lên đỉnh -> xoay thẻ 180° -> angle ~ ±180°)
+        // Cạnh TRÁI gốc = D (khi xoay D lên đỉnh -> xoay thẻ 90° cùng chiều kim đồng hồ -> angle ~ +90°)
+        let answer = 'A';
+        if (angleDeg >= -45 && angleDeg < 45) answer = 'A';
+        else if (angleDeg >= -135 && angleDeg < -45) answer = 'B';
+        else if (angleDeg >= 45 && angleDeg < 135) answer = 'D';
+        else answer = 'C';
+
+        return {
+          id: bestMatch.id,
+          answer,
+          corners: c,
+          angleDeg: Math.round(angleDeg)
+        };
+      }
+
+      return { detect };
+    })();
+
+    /* =========================================================================
+       3. TRẠNG THÁI ỨNG DỤNG & DỮ LIỆU MẪU TIỂU HỌC
+       ========================================================================= */
+    const STORAGE_KEY = 'vietplickers_pro_state_v1';
+
+    const DEFAULT_QUESTIONS = [
+      {
+        text: 'Trong hệ thống 7 nốt nhạc cơ bản, nốt nào đứng ngay sau nốt Mi?',
+        options: { A: 'Nốt Đô', B: 'Nốt Pha', C: 'Nốt Son', D: 'Nốt Rê' },
+        correct: 'B'
+      },
+      {
+        text: 'Nhạc cụ nào sau đây là nhạc cụ gõ truyền thống của Việt Nam?',
+        options: { A: 'Song loan', B: 'Đàn Piano', C: 'Kèn Trumpet', D: 'Đàn Violin' },
+        correct: 'A'
+      },
+      {
+        text: 'Khi nghe Quốc ca Việt Nam (Tiến quân ca), học sinh cần giữ tư thế nào?',
+        options: { A: 'Ngồi tại chỗ vỗ tay', B: 'Vừa đi lại vừa hát', C: 'Đứng nghiêm trang, mắt hướng về Quốc kỳ', D: 'Cúi đầu im lặng' },
+        correct: 'C'
+      },
+      {
+        text: 'Khuông nhạc tiêu chuẩn gồm có bao nhiêu dòng kẻ và bao nhiêu khe?',
+        options: { A: '4 dòng kẻ, 5 khe', B: '6 dòng kẻ, 5 khe', C: '5 dòng kẻ, 5 khe', D: '5 dòng kẻ, 4 khe' },
+        correct: 'D'
+      },
+      {
+        text: 'Nhịp 2/4 có mấy phách trong mỗi ô nhịp?',
+        options: { A: '2 phách (1 mạnh, 1 nhẹ)', B: '3 phách (1 mạnh, 2 nhẹ)', C: '4 phách', D: '1 phách' },
+        correct: 'A'
+      }
+    ];
+
+    const DEFAULT_CLASSES = [
+      {
+        id: 'cls_3a',
+        name: 'Lớp 3.1 (Mẫu)',
+        students: [
+          'Nguyễn Minh Anh', 'Trần Gia Bảo', 'Lê Ngọc Hân', 'Phạm Đức Khang',
+          'Hoàng Bảo Ngọc', 'Vũ Tuấn Kiệt', 'Đặng Thảo Vy', 'Bùi Hoàng Nam',
+          'Đỗ Khánh Linh', 'Ngô Quốc Huy', 'Dương Phương Anh', 'Lý Thiên Phúc'
+        ]
+      }
+    ];
+
+    let state = {
+      activeTab: 'live',
+      mode: 'single', // 'single' | 'host' | 'scanner'
+      classes: JSON.parse(JSON.stringify(DEFAULT_CLASSES)),
+      activeClassId: 'cls_3a',
+      questions: JSON.parse(JSON.stringify(DEFAULT_QUESTIONS)),
+      currentQIndex: 0,
+      stage: 'scanning', // 'scanning' | 'chart' | 'honor'
+      // responsesByKey[`${classId}__${qIndex}`] = { "1": "A", "2": "B" }
+      responsesByKey: {},
+      soundEnabled: true,
+      teacherPeek: false,
+      firebaseUrl: '',
+      roomCode: null,
+      isSyncConnected: false
+    };
+
+    // Biến vận hành Camera & Sync (không lưu localStorage)
+    let camStream = null;
+    let camAnimId = null;
+    let useFrontCam = false;
+    let syncTimer = null;
+    let candidateVotes = {}; // { studentId: { ans, count, lastSeen } }
+    let audioCtx = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed.classes) && parsed.classes.length) state.classes = parsed.classes;
+          if (parsed.activeClassId) state.activeClassId = parsed.activeClassId;
+          if (Array.isArray(parsed.questions) && parsed.questions.length) state.questions = parsed.questions;
+          if (typeof parsed.firebaseUrl === 'string') state.firebaseUrl = parsed.firebaseUrl;
+          if (typeof parsed.soundEnabled === 'boolean') state.soundEnabled = parsed.soundEnabled;
+        }
+      } catch (e) { /* Bỏ qua nếu môi trường khóa localStorage */ }
+      if (!state.classes.find(c => c.id === state.activeClassId)) {
+        state.activeClassId = state.classes[0].id;
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          classes: state.classes,
+          activeClassId: state.activeClassId,
+          questions: state.questions,
+          firebaseUrl: state.firebaseUrl,
+          soundEnabled: state.soundEnabled
+        }));
+      } catch (e) {}
+    }
+
+    function getActiveClass() {
+      return state.classes.find(c => c.id === state.activeClassId) || state.classes[0];
+    }
+
+    function getCurrentQKey() {
+      return `${state.activeClassId}__${state.currentQIndex}`;
+    }
+
+    function getCurrentResponses() {
+      const k = getCurrentQKey();
+      if (!state.responsesByKey[k]) state.responsesByKey[k] = {};
+      return state.responsesByKey[k];
+    }
+
+    /* =========================================================================
+       4. ÂM THANH PHẢN HỒI WEB AUDIO API & TOAST THÔNG BÁO
+       ========================================================================= */
+    function playTone(type) {
+      if (!state.soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        if (type === 'scan') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(880, now);
+          osc.frequency.exponentialRampToValueAtTime(1320, now + 0.08);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+          osc.start(now);
+          osc.stop(now + 0.11);
+        } else if (type === 'honor') {
+          [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+            const o = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            o.type = 'triangle';
+            o.frequency.setValueAtTime(freq, now + i * 0.09);
+            g.gain.setValueAtTime(0.14, now + i * 0.09);
+            g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.09 + 0.25);
+            o.connect(g);
+            g.connect(audioCtx.destination);
+            o.start(now + i * 0.09);
+            o.stop(now + i * 0.09 + 0.26);
+          });
+        }
+      } catch (e) {}
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        info: 'bg-slate-900 text-white',
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        warn: 'bg-amber-500 text-white'
+      };
+      const el = document.createElement('div');
+      el.className = `toast-enter pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-semibold ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 3200);
+    }
+
+    /* =========================================================================
+       5. ĐỒNG BỘ FIREBASE REALTIME DATABASE (REST API QUA FETCH - KHÔNG CẦN SDK)
+       ========================================================================= */
+    function cleanFirebaseUrl(url) {
+      return (url || '').trim().replace(/\/+$/, '');
+    }
+
+    async function fbRequest(path, method = 'GET', body = null) {
+      const base = cleanFirebaseUrl(state.firebaseUrl);
+      if (!base) throw new Error('Chưa nhập Firebase Database URL trong tab Cài đặt.');
+      const opts = { method, headers: { 'Content-Type': 'application/json' } };
+      if (body !== null) opts.body = JSON.stringify(body);
+      const res = await fetch(`${base}/${path}.json`, opts);
+      if (!res.ok) throw new Error(`Lỗi Firebase HTTP ${res.status} (Kiểm tra lại URL và Rules).`);
+      return await res.json();
+    }
+
+    async function pushHostStateToFirebase() {
+      if (state.mode !== 'host' || !state.isSyncConnected || !state.roomCode) return;
+      const cls = getActiveClass();
+      const q = state.questions[state.currentQIndex];
+      try {
+        await fbRequest(`rooms/${state.roomCode}`, 'PATCH', {
+          className: cls.name,
+          students: cls.students,
+          qIndex: state.currentQIndex,
+          totalQ: state.questions.length,
+          question: q,
+          stage: state.stage,
+          updatedAt: Date.now()
+        });
+      } catch (e) {
+        showToast('Không thể đồng bộ lên Firebase: ' + e.message, 'error');
+      }
+    }
+
+    async function startHostSession() {
+      if (!cleanFirebaseUrl(state.firebaseUrl)) {
+        showToast('Đại Ca hãy vào tab Cài đặt nhập link Firebase Database trước nhé!', 'warn');
+        switchTab('settings');
+        return;
+      }
+      const code = String(Math.floor(1000 + Math.random() * 9000));
+      state.roomCode = code;
+      state.isSyncConnected = true;
+
+      try {
+        const cls = getActiveClass();
+        const q = state.questions[state.currentQIndex];
+        await fbRequest(`rooms/${code}`, 'PUT', {
+          className: cls.name,
+          students: cls.students,
+          qIndex: state.currentQIndex,
+          totalQ: state.questions.length,
+          question: q,
+          stage: state.stage,
+          responses: getCurrentResponses(),
+          updatedAt: Date.now()
+        });
+        document.getElementById('host-room-badge').textContent = code;
+        document.getElementById('host-room-badge').classList.remove('hidden');
+        document.getElementById('btn-host-start').classList.add('hidden');
+        document.getElementById('btn-host-stop').classList.remove('hidden');
+        document.getElementById('host-status-text').innerHTML = `Đã mở phòng <strong>${code}</strong>! Nhập mã này trên điện thoại để quét.`;
+        showToast(`Đã tạo phòng ${code} thành công!`, 'success');
+
+        stopSyncLoop();
+        syncTimer = setInterval(pollHostResponses, 800);
+      } catch (e) {
+        state.isSyncConnected = false;
+        state.roomCode = null;
+        showToast(e.message, 'error');
+      }
+    }
+
+    async function pollHostResponses() {
+      if (state.mode !== 'host' || !state.isSyncConnected || !state.roomCode) return;
+      try {
+        const data = await fbRequest(`rooms/${state.roomCode}`, 'GET');
+        if (!data) return;
+        const remoteResp = data.responses || {};
+        const localResp = getCurrentResponses();
+        let changed = false;
+        for (const [sid, ans] of Object.entries(remoteResp)) {
+          if (localResp[sid] !== ans) {
+            localResp[sid] = ans;
+            changed = true;
+          }
+        }
+        // Đồng bộ điều khiển từ xa nếu điện thoại chuyển bước (stage)
+        if (data.remoteStage && data.remoteStage !== state.stage) {
+          setStage(data.remoteStage, false);
+        }
+        if (changed) {
+          playTone('scan');
+          renderLive();
+        }
+      } catch (e) { /* Bỏ qua lỗi mạng thoáng qua */ }
+    }
+
+    async function joinScannerSession() {
+      if (!cleanFirebaseUrl(state.firebaseUrl)) {
+        showToast('Hãy nhập link Firebase Database ở tab Cài đặt trước!', 'warn');
+        switchTab('settings');
+        return;
+      }
+      const code = document.getElementById('scanner-room-input').value.trim();
+      if (!/^\d{4}$/.test(code)) {
+        showToast('Vui lòng nhập đúng mã phòng 4 chữ số trên Tivi.', 'warn');
+        return;
+      }
+      try {
+        const data = await fbRequest(`rooms/${code}`, 'GET');
+        if (!data || !data.question) {
+          showToast(`Không tìm thấy phòng ${code}. Hãy kiểm tra lại mã trên Tivi!`, 'error');
+          return;
+        }
+        state.roomCode = code;
+        state.isSyncConnected = true;
+        applyRemoteRoomToScanner(data);
+        document.getElementById('btn-scanner-join').classList.add('hidden');
+        document.getElementById('btn-scanner-leave').classList.remove('hidden');
+        document.getElementById('scanner-room-input').disabled = true;
+        document.getElementById('scanner-status-text').innerHTML = `Đã kết nối phòng <strong>${code}</strong> (${data.className})`;
+        showToast(`Đã kết nối Tivi phòng ${code}!`, 'success');
+
+        stopSyncLoop();
+        syncTimer = setInterval(pollScannerRoom, 1000);
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    function applyRemoteRoomToScanner(data) {
+      // Đồng bộ tạm câu hỏi & danh sách HS từ Tivi về điện thoại
+      const remoteClass = { id: '__remote__', name: data.className || 'Lớp trên Tivi', students: data.students || [] };
+      const idx = state.classes.findIndex(c => c.id === '__remote__');
+      if (idx >= 0) state.classes[idx] = remoteClass;
+      else state.classes.unshift(remoteClass);
+      state.activeClassId = '__remote__';
+
+      if (data.question) {
+        state.questions[0] = data.question;
+        state.currentQIndex = 0;
+      }
+      if (data.responses) {
+        state.responsesByKey[getCurrentQKey()] = { ...data.responses };
+      } else {
+        state.responsesByKey[getCurrentQKey()] = {};
+      }
+      if (data.stage && data.stage !== state.stage) {
+        state.stage = data.stage;
+      }
+      renderLive();
+    }
+
+    async function pollScannerRoom() {
+      if (state.mode !== 'scanner' || !state.isSyncConnected || !state.roomCode) return;
+      try {
+        const data = await fbRequest(`rooms/${state.roomCode}`, 'GET');
+        if (data) applyRemoteRoomToScanner(data);
+      } catch (e) {}
+    }
+
+    async function sendScanToFirebase(studentId, answer) {
+      if (state.mode !== 'scanner' || !state.isSyncConnected || !state.roomCode) return;
+      try {
+        await fbRequest(`rooms/${state.roomCode}/responses`, 'PATCH', { [studentId]: answer });
+      } catch (e) {}
+    }
+
+    function stopSyncLoop() {
+      if (syncTimer) { clearInterval(syncTimer); syncTimer = null; }
+    }
+
+    function disconnectSync() {
+      stopSyncLoop();
+      state.isSyncConnected = false;
+      state.roomCode = null;
+      document.getElementById('host-room-badge').classList.add('hidden');
+      document.getElementById('btn-host-start').classList.remove('hidden');
+      document.getElementById('btn-host-stop').classList.add('hidden');
+      document.getElementById('host-status-text').innerHTML = 'Nhấn <strong>Tạo phòng</strong> để lấy mã 4 số ghép nối với điện thoại.';
+      document.getElementById('btn-scanner-join').classList.remove('hidden');
+      document.getElementById('btn-scanner-leave').classList.add('hidden');
+      document.getElementById('scanner-room-input').disabled = false;
+      document.getElementById('scanner-status-text').textContent = 'Nhập mã phòng 4 số hiển thị trên Tivi';
+      // Xóa lớp tạm nếu có
+      const rIdx = state.classes.findIndex(c => c.id === '__remote__');
+      if (rIdx >= 0 && state.classes.length > 1) {
+        state.classes.splice(rIdx, 1);
+        state.activeClassId = state.classes[0].id;
+      }
+      renderLive();
+    }
+
+    /* =========================================================================
+       6. ĐIỀU KHIỂN CAMERA & VÒNG LẶP QUÉT THẺ THỜI GIAN THỰC
+       ========================================================================= */
+    async function startCamera() {
+      stopCamera();
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showToast('Trình duyệt này không hỗ trợ Camera hoặc cần chạy qua địa chỉ HTTPS.', 'error');
+        return;
+      }
+      try {
+        camStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: useFrontCam ? 'user' : 'environment',
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          },
+          audio: false
+        });
+        const video = document.getElementById('scanner-video');
+        video.srcObject = camStream;
+        await video.play();
+
+        document.getElementById('camera-placeholder').classList.add('hidden');
+        document.getElementById('btn-cam-start').classList.add('hidden');
+        document.getElementById('btn-cam-stop').classList.remove('hidden');
+        document.getElementById('btn-cam-flip').classList.remove('hidden');
+        document.getElementById('cam-dot').className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse';
+        document.getElementById('cam-status-label').textContent = 'Đang quét thẻ ArUco 4×4...';
+
+        runCameraLoop();
+      } catch (err) {
+        showToast('Không mở được Camera: ' + (err.message || 'Kiểm tra quyền truy cập Camera.'), 'error');
+      }
+    }
+
+    function stopCamera() {
+      if (camAnimId) { cancelAnimationFrame(camAnimId); camAnimId = null; }
+      if (camStream) {
+        camStream.getTracks().forEach(t => t.stop());
+        camStream = null;
+      }
+      document.getElementById('camera-placeholder').classList.remove('hidden');
+      document.getElementById('btn-cam-start').classList.remove('hidden');
+      document.getElementById('btn-cam-stop').classList.add('hidden');
+      document.getElementById('btn-cam-flip').classList.add('hidden');
+      document.getElementById('cam-dot').className = 'w-2.5 h-2.5 rounded-full bg-slate-500';
+      document.getElementById('cam-status-label').textContent = 'Camera đang tắt';
+      document.getElementById('fps-badge').textContent = '';
+    }
+
+    function runCameraLoop() {
+      const video = document.getElementById('scanner-video');
+      const canvas = document.getElementById('scanner-canvas');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const offCanvas = document.createElement('canvas');
+      const offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
+
+      let lastTime = performance.now();
+      let frameCount = 0;
+
+      function tick() {
+        if (!camStream) return;
+        if (video.readyState >= 2) {
+          const vw = video.videoWidth || 640;
+          const vh = video.videoHeight || 480;
+          if (canvas.width !== vw || canvas.height !== vh) {
+            canvas.width = vw;
+            canvas.height = vh;
+          }
+          ctx.drawImage(video, 0, 0, vw, vh);
+
+          // Giảm kích thước xử lý về rộng ~560px để đạt tốc độ cao trên điện thoại
+          const scale = Math.min(1, 560 / vw);
+          const pw = Math.round(vw * scale);
+          const ph = Math.round(vh * scale);
+          if (offCanvas.width !== pw || offCanvas.height !== ph) {
+            offCanvas.width = pw;
+            offCanvas.height = ph;
+          }
+          offCtx.drawImage(video, 0, 0, pw, ph);
+          const imgData = offCtx.getImageData(0, 0, pw, ph);
+
+          const detected = ArucoDetector.detect(imgData);
+          processDetectedMarkers(detected, ctx, 1 / scale);
+
+          frameCount++;
+          const now = performance.now();
+          if (now - lastTime >= 1000) {
+            document.getElementById('fps-badge').textContent = `${frameCount} FPS`;
+            frameCount = 0;
+            lastTime = now;
+          }
+        }
+        camAnimId = requestAnimationFrame(tick);
+      }
+      camAnimId = requestAnimationFrame(tick);
+    }
+
+    function processDetectedMarkers(markers, ctx, invScale) {
+      const cls = getActiveClass();
+      const responses = getCurrentResponses();
+      const now = Date.now();
+      let updatedAny = false;
+
+      for (const m of markers) {
+        const sid = m.id;
+        if (sid < 1 || sid > cls.students.length) continue;
+        const studentName = cls.students[sid - 1];
+
+        // Bộ lọc ổn định (Debounce 3 khung hình liên tiếp cùng 1 đáp án)
+        const prev = candidateVotes[sid];
+        if (prev && prev.ans === m.answer && now - prev.lastSeen < 1500) {
+          prev.count++;
+          prev.lastSeen = now;
+        } else {
+          candidateVotes[sid] = { ans: m.answer, count: 1, lastSeen: now };
+        }
+
+        const confirmed = candidateVotes[sid].count >= 3;
+        if (confirmed && responses[sid] !== m.answer) {
+          responses[sid] = m.answer;
+          updatedAny = true;
+          playTone('scan');
+          document.getElementById('last-detected-msg').textContent =
+            `Vừa nhận: #${sid} ${studentName}` + (state.teacherPeek || state.mode === 'scanner' ? ` → Chọn ${m.answer}` : ' (Đã ghi nhận)');
+          sendScanToFirebase(sid, m.answer);
+        }
+
+        // Vẽ khung nhận diện trực tiếp lên video
+        if (ctx) {
+          ctx.save();
+          ctx.strokeStyle = confirmed ? '#22c55e' : '#f59e0b';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          m.corners.forEach((pt, idx) => {
+            const x = pt.x * invScale, y = pt.y * invScale;
+            if (idx === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.closePath();
+          ctx.stroke();
+
+          // Nhãn tên học sinh trên khung thẻ
+          const cx = m.corners[0].x * invScale;
+          const cy = Math.max(26, m.corners[0].y * invScale - 10);
+          const label = `#${sid} ${studentName}` + (state.teacherPeek || state.mode === 'scanner' ? ` (${m.answer})` : ' ✓');
+          ctx.font = 'bold 16px Inter, sans-serif';
+          const tw = ctx.measureText(label).width;
+          ctx.fillStyle = confirmed ? 'rgba(22, 163, 74, 0.92)' : 'rgba(217, 119, 6, 0.9)';
+          ctx.fillRect(cx - 6, cy - 20, tw + 14, 26);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(label, cx, cy - 2);
+          ctx.restore();
+        }
+      }
+
+      if (updatedAny) renderLive();
+    }
+
+    // Cho phép test bộ giải mã ArUco ngay bằng 1 file ảnh chụp thẻ
+    function handleTestImageUpload(file) {
+      if (!file) return;
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.getElementById('scanner-canvas');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        const scale = Math.min(1, 720 / img.width);
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        document.getElementById('camera-placeholder').classList.add('hidden');
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const markers = ArucoDetector.detect(imgData);
+        if (markers.length === 0) {
+          showToast('Không tìm thấy thẻ ArUco 4×4 hợp lệ trong ảnh này.', 'warn');
+        } else {
+          // Chốt ngay kết quả từ ảnh tĩnh
+          markers.forEach(m => {
+            candidateVotes[m.id] = { ans: m.answer, count: 5, lastSeen: Date.now() };
+          });
+          processDetectedMarkers(markers, ctx, 1);
+          showToast(`Nhận diện thành công ${markers.length} thẻ từ ảnh!`, 'success');
+        }
+      };
+      img.src = URL.createObjectURL(file);
+    }
+
+    function simulateClassroomScan() {
+      const cls = getActiveClass();
+      const q = state.questions[state.currentQIndex];
+      const responses = getCurrentResponses();
+      const choices = ['A', 'B', 'C', 'D'];
+      cls.students.forEach((_, idx) => {
+        const sid = idx + 1;
+        // ~70% trả lời đúng để demo đẹp mắt
+        responses[sid] = Math.random() < 0.72 ? q.correct : choices[Math.floor(Math.random() * 4)];
+        sendScanToFirebase(sid, responses[sid]);
+      });
+      playTone('scan');
+      document.getElementById('last-detected-msg').textContent = `Đã giả lập quét xong ${cls.students.length} thẻ học sinh!`;
+      showToast(`Đã giả lập quét ${cls.students.length} thẻ! Bấm Bước 2 & 3 để xem kết quả.`, 'success');
+      renderLive();
+    }
+
+    /* =========================================================================
+       7. VẼ THẺ ARUCO 4X4 SẮC NÉT (SVG) ĐỂ XEM TRƯỚC & IN A4
+       ========================================================================= */
+    function buildArucoCardHTML(cardId, studentName = '', large = false) {
+      const code = ARUCO_4X4_50[cardId - 1];
+      let rects = '';
+      // Nền đen 6x6 làm viền ngoài
+      rects += `<rect x="0" y="0" width="60" height="60" fill="#000000"/>`;
+      // Lõi 4x4 bit
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          const bit = (code >> (15 - (r * 4 + c))) & 1;
+          if (bit === 1) {
+            rects += `<rect x="${(c + 1) * 10}" y="${(r + 1) * 10}" width="10" height="10" fill="#ffffff"/>`;
+          }
+        }
+      }
+
+      const sizeClass = large ? 'w-[175mm] h-[175mm]' : 'w-[118mm] h-[118mm]';
+      const svgSize = large ? 'w-[115mm] h-[115mm]' : 'w-[74mm] h-[74mm]';
+      const fontEdge = large ? 'text-4xl' : 'text-2xl';
+      const numCorner = large ? 'text-lg' : 'text-sm';
+
+      return `
+        <div class="aruco-print-card bg-white border-2 border-slate-300 rounded-xl relative flex items-center justify-center select-none mx-auto ${sizeClass}" style="max-width:100%; aspect-ratio:1/1;">
+          <!-- Số thẻ ở 4 góc -->
+          <span class="absolute top-2 left-3 font-black text-slate-500 ${numCorner}">#${cardId}</span>
+          <span class="absolute top-2 right-3 font-black text-slate-500 ${numCorner}">#${cardId}</span>
+          <span class="absolute bottom-2 left-3 font-black text-slate-500 ${numCorner}">#${cardId}</span>
+          <span class="absolute bottom-2 right-3 font-black text-slate-500 ${numCorner}">#${cardId}</span>
+
+          <!-- Chữ cái A, B, C, D cỡ siêu to ở 4 cạnh -->
+          <span class="absolute top-1.5 left-1/2 -translate-x-1/2 font-black text-slate-900 ${fontEdge}">A</span>
+          <span class="absolute right-2 top-1/2 -translate-y-1/2 rotate-90 font-black text-slate-900 ${fontEdge}">B</span>
+          <span class="absolute bottom-1.5 left-1/2 -translate-x-1/2 rotate-180 font-black text-slate-900 ${fontEdge}">C</span>
+          <span class="absolute left-2 top-1/2 -translate-y-1/2 -rotate-90 font-black text-slate-900 ${fontEdge}">D</span>
+
+          <!-- Mã ArUco 4x4 với lề trắng rộng xung quanh -->
+          <div class="bg-white p-3">
+            <svg viewBox="0 0 60 60" class="${svgSize}" style="max-width:100%; height:auto; shape-rendering: crispEdges;">
+              ${rects}
+            </svg>
+          </div>
+
+          ${studentName ? `<div class="absolute bottom-0.5 left-1/2 -translate-x-1/2 text-[9px] text-slate-400 font-medium truncate max-w-[60%]">${escapeHtml(studentName)}</div>` : ''}
+        </div>
+      `;
+    }
+
+    function renderCardsPreviewAndPrint() {
+      let from = Math.max(1, Math.min(50, parseInt(document.getElementById('card-from').value, 10) || 1));
+      let to = Math.max(from, Math.min(50, parseInt(document.getElementById('card-to').value, 10) || 12));
+      const perPage = parseInt(document.getElementById('card-layout').value, 10) || 2;
+      const cls = getActiveClass();
+
+      // Xem trước dạng lưới gọn trên màn hình
+      const previewEl = document.getElementById('cards-screen-preview');
+      let previewHTML = '';
+      for (let i = from; i <= to; i++) {
+        const sName = cls.students[i - 1] || '';
+        previewHTML += `
+          <div class="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm flex flex-col items-center gap-2">
+            <div class="w-full flex items-center justify-between text-xs font-bold text-slate-600">
+              <span>Thẻ số #${i}</span>
+              <span class="text-blue-600 truncate max-w-[160px]">${escapeHtml(sName || 'Chưa gán tên')}</span>
+            </div>
+            <div class="w-48 h-48 relative border border-slate-200 rounded-lg flex items-center justify-center bg-white">
+              <span class="absolute top-0.5 left-1/2 -translate-x-1/2 font-black text-base text-slate-900">A</span>
+              <span class="absolute right-1 top-1/2 -translate-y-1/2 rotate-90 font-black text-base text-slate-900">B</span>
+              <span class="absolute bottom-0.5 left-1/2 -translate-x-1/2 rotate-180 font-black text-base text-slate-900">C</span>
+              <span class="absolute left-1 top-1/2 -translate-y-1/2 -rotate-90 font-black text-base text-slate-900">D</span>
+              <svg viewBox="0 0 60 60" class="w-28 h-28" style="shape-rendering: crispEdges;">
+                <rect x="0" y="0" width="60" height="60" fill="#000"/>
+                ${(() => {
+                  const code = ARUCO_4X4_50[i - 1];
+                  let s = '';
+                  for (let r = 0; r < 4; r++) {
+                    for (let c = 0; c < 4; c++) {
+                      if ((code >> (15 - (r * 4 + c))) & 1) {
+                        s += `<rect x="${(c + 1) * 10}" y="${(r + 1) * 10}" width="10" height="10" fill="#fff"/>`;
+                      }
+                    }
+                  }
+                  return s;
+                })()}
+              </svg>
+            </div>
+          </div>`;
+      }
+      previewEl.innerHTML = previewHTML;
+
+      // Dựng trang in A4 chuẩn trong #print-area
+      const printArea = document.getElementById('print-area');
+      let pagesHTML = '';
+      for (let i = from; i <= to; i += perPage) {
+        pagesHTML += `<div class="print-page">`;
+        for (let j = 0; j < perPage && (i + j) <= to; j++) {
+          const cid = i + j;
+          pagesHTML += buildArucoCardHTML(cid, cls.students[cid - 1] || '', perPage === 1);
+        }
+        pagesHTML += `</div>`;
+      }
+      printArea.innerHTML = pagesHTML;
+    }
+
+    /* =========================================================================
+       8. RENDER GIAO DIỆN CÁC TAB
+       ========================================================================= */
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    function setStage(newStage, pushRemote = true) {
+      state.stage = newStage;
+      if (newStage === 'honor') {
+        playTone('honor');
+        if (typeof confetti === 'function') {
+          confetti({ particleCount: 70, spread: 65, origin: { y: 0.6 } });
+        }
+      }
+      if (pushRemote) {
+        if (state.mode === 'host' && state.isSyncConnected) pushHostStateToFirebase();
+        if (state.mode === 'scanner' && state.isSyncConnected && state.roomCode) {
+          fbRequest(`rooms/${state.roomCode}`, 'PATCH', { remoteStage: newStage }).catch(() => {});
+        }
+      }
+      renderLive();
+    }
+
+    function renderLive() {
+      // Dropdown lớp
+      const sel = document.getElementById('live-class-select');
+      sel.innerHTML = state.classes.map(c =>
+        `<option value="${c.id}" ${c.id === state.activeClassId ? 'selected' : ''}>${escapeHtml(c.name)} (${c.students.length} HS)</option>`
+      ).join('');
+
+      // Ẩn/hiện thanh chế độ
+      document.getElementById('host-sync-bar').classList.toggle('hidden', state.mode !== 'host');
+      document.getElementById('scanner-sync-bar').classList.toggle('hidden', state.mode !== 'scanner');
+      document.getElementById('camera-panel').classList.toggle('hidden', state.mode === 'host');
+
+      // Câu hỏi hiện tại
+      const q = state.questions[state.currentQIndex] || DEFAULT_QUESTIONS[0];
+      document.getElementById('live-q-badge').textContent = `Câu ${state.currentQIndex + 1} / ${state.questions.length}`;
+      document.getElementById('live-q-text').textContent = q.text;
+
+      const optColors = {
+        A: 'border-blue-200 bg-blue-50/70 text-blue-900',
+        B: 'border-emerald-200 bg-emerald-50/70 text-emerald-900',
+        C: 'border-amber-200 bg-amber-50/70 text-amber-900',
+        D: 'border-purple-200 bg-purple-50/70 text-purple-900'
+      };
+      const badgeColors = { A: 'bg-blue-600', B: 'bg-emerald-600', C: 'bg-amber-500', D: 'bg-purple-600' };
+
+      document.getElementById('live-options-grid').innerHTML = ['A', 'B', 'C', 'D'].map(k => {
+        const isCorrectReveal = (state.stage === 'honor') && (q.correct === k);
+        const ring = isCorrectReveal ? 'ring-4 ring-emerald-400 border-emerald-500 bg-emerald-50' : optColors[k];
+        return `
+          <div class="p-3 rounded-xl border-2 ${ring} flex items-center gap-3 transition">
+            <span class="w-8 h-8 rounded-lg ${badgeColors[k]} text-white font-black text-sm flex items-center justify-center shrink-0">${k}</span>
+            <span class="font-semibold text-sm sm:text-base leading-tight">${escapeHtml(q.options[k])}</span>
+            ${isCorrectReveal ? '<i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-600 ml-auto shrink-0"></i>' : ''}
+          </div>`;
+      }).join('');
+
+      // Nút 3 bước sư phạm
+      document.querySelectorAll('.stage-btn').forEach(btn => {
+        const active = btn.dataset.stage === state.stage;
+        btn.className = `stage-btn px-3 py-2.5 rounded-xl border-2 text-xs sm:text-sm font-bold flex flex-col sm:flex-row items-center justify-center gap-1.5 transition ${
+          active ? 'border-blue-600 bg-blue-600 text-white shadow-sm' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+        }`;
+      });
+
+      // Dữ liệu câu trả lời
+      const cls = getActiveClass();
+      const responses = getCurrentResponses();
+      const totalStudents = cls.students.length;
+      const scannedCount = Object.keys(responses).filter(id => Number(id) >= 1 && Number(id) <= totalStudents).length;
+      document.getElementById('scanned-counter').textContent = `${scannedCount}/${totalStudents}`;
+
+      // Lưới trạng thái học sinh (nhân văn: không bôi đỏ tên học sinh sai trên màn hình công khai)
+      const showPeek = state.teacherPeek;
+      const gridEl = document.getElementById('live-student-grid');
+      gridEl.innerHTML = cls.students.map((name, idx) => {
+        const sid = idx + 1;
+        const ans = responses[sid];
+        const isCorrect = ans && ans === q.correct;
+        let cardStyle = 'bg-slate-50 border-slate-200 text-slate-500';
+        let statusPill = '<span class="text-[11px] font-medium text-slate-400">Chờ thẻ</span>';
+
+        if (ans) {
+          if (state.stage === 'honor' && isCorrect) {
+            cardStyle = 'bg-amber-50 border-amber-400 text-amber-900 shadow-sm';
+            statusPill = '<span class="px-2 py-0.5 rounded-full bg-amber-400 text-white text-[11px] font-extrabold">★ Đúng</span>';
+          } else if (showPeek) {
+            cardStyle = isCorrect ? 'bg-emerald-50 border-emerald-300 text-emerald-900' : 'bg-slate-100 border-slate-300 text-slate-700';
+            statusPill = `<span class="px-2 py-0.5 rounded-full ${isCorrect ? 'bg-emerald-600' : 'bg-slate-600'} text-white text-[11px] font-bold">${ans}</span>`;
+          } else {
+            cardStyle = 'bg-blue-50 border-blue-300 text-blue-900';
+            statusPill = '<span class="px-2 py-0.5 rounded-full bg-blue-600 text-white text-[11px] font-bold">Đã nhận</span>';
+          }
+        }
+
+        return `
+          <div class="card-grid-item px-2.5 py-2 rounded-xl border ${cardStyle} flex items-center justify-between gap-1.5">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="text-[11px] font-black opacity-60 w-5 shrink-0">${String(sid).padStart(2, '0')}</span>
+              <span class="text-xs sm:text-sm font-semibold truncate">${escapeHtml(name)}</span>
+            </div>
+            <div class="shrink-0">${statusPill}</div>
+          </div>`;
+      }).join('');
+
+      // Biểu đồ cột (Bước 2 & 3)
+      const chartCard = document.getElementById('chart-card');
+      const showChart = state.stage === 'chart' || state.stage === 'honor';
+      chartCard.classList.toggle('hidden', !showChart);
+      if (showChart) {
+        const counts = { A: 0, B: 0, C: 0, D: 0 };
+        Object.entries(responses).forEach(([id, a]) => {
+          if (Number(id) <= totalStudents && counts[a] !== undefined) counts[a]++;
+        });
+        const denom = Math.max(1, scannedCount);
+        const correctPct = scannedCount ? Math.round((counts[q.correct] / denom) * 100) : 0;
+        document.getElementById('chart-accuracy-pill').textContent =
+          state.stage === 'honor' ? `Chính xác: ${counts[q.correct]}/${scannedCount} (${correctPct}%)` : `Đã thu: ${scannedCount} phiếu`;
+
+        const barColors = { A: 'bg-blue-500', B: 'bg-emerald-500', C: 'bg-amber-500', D: 'bg-purple-500' };
+        document.getElementById('chart-bars').innerHTML = ['A', 'B', 'C', 'D'].map(k => {
+          const pct = scannedCount ? Math.round((counts[k] / denom) * 100) : 0;
+          const isCorr = state.stage === 'honor' && k === q.correct;
+          return `
+            <div class="flex items-center gap-3">
+              <span class="w-7 font-black text-sm ${isCorr ? 'text-emerald-700' : 'text-slate-700'}">${k} ${isCorr ? '✓' : ''}</span>
+              <div class="flex-1 h-7 bg-slate-100 rounded-lg overflow-hidden relative">
+                <div class="bar-fill h-full ${isCorr ? 'bg-emerald-500' : barColors[k]} rounded-lg" style="width:${pct}%"></div>
+                <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-700">${counts[k]} HS (${pct}%)</span>
+              </div>
+            </div>`;
+        }).join('');
+      }
+
+      // Bảng Vàng Vinh Danh (Bước 3 - CHỈ hiện tên HS trả lời đúng!)
+      const honorCard = document.getElementById('honor-card');
+      const showHonor = state.stage === 'honor';
+      honorCard.classList.toggle('hidden', !showHonor);
+      if (showHonor) {
+        const winners = cls.students
+          .map((name, idx) => ({ id: idx + 1, name }))
+          .filter(s => responses[s.id] === q.correct);
+        document.getElementById('honor-count-badge').textContent = `${winners.length} bạn`;
+        const listEl = document.getElementById('honor-names-list');
+        if (winners.length === 0) {
+          listEl.innerHTML = '<p class="text-sm text-amber-800 italic">Chưa có học sinh nào chọn đáp án đúng trong câu này. Cùng thầy giải thích lại nhé!</p>';
+        } else {
+          listEl.innerHTML = winners.map(w => `
+            <div class="px-3.5 py-2 rounded-xl bg-white border border-amber-300 shadow-sm flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-amber-400 text-white text-xs font-black flex items-center justify-center">★</span>
+              <span class="font-bold text-sm sm:text-base text-slate-900">${escapeHtml(w.name)}</span>
+            </div>`).join('');
+        }
+      }
+
+      lucide.createIcons();
+    }
+
+    function renderClassesTab() {
+      const container = document.getElementById('class-list-container');
+      container.innerHTML = state.classes.filter(c => c.id !== '__remote__').map(c => {
+        const active = c.id === state.activeClassId;
+        return `
+          <div class="flex items-center justify-between p-2.5 rounded-xl border ${active ? 'border-blue-500 bg-blue-50' : 'border-slate-200 hover:bg-slate-50'} cursor-pointer transition" data-select-class="${c.id}">
+            <div class="min-w-0">
+              <div class="font-bold text-sm ${active ? 'text-blue-800' : 'text-slate-800'} truncate">${escapeHtml(c.name)}</div>
+              <div class="text-xs text-slate-500">${c.students.length} học sinh</div>
+            </div>
+            ${state.classes.length > 1 ? `<button data-delete-class="${c.id}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Xóa lớp"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
+          </div>`;
+      }).join('');
+
+      const cls = getActiveClass();
+      document.getElementById('editing-class-title').textContent = cls.name;
+      document.getElementById('student-count-badge').textContent = `${cls.students.length} / 50 thẻ`;
+      document.getElementById('excel-paste-input').value = cls.students.join('\n');
+
+      const preview = document.getElementById('student-mapping-preview');
+      preview.innerHTML = cls.students.length
+        ? cls.students.map((name, i) => `
+            <div class="flex items-center justify-between bg-white px-3 py-1.5 rounded-lg border border-slate-200 text-xs sm:text-sm">
+              <span class="font-semibold text-slate-800">${escapeHtml(name)}</span>
+              <span class="px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-bold text-xs">Thẻ #${i + 1}</span>
+            </div>`).join('')
+        : '<p class="text-xs text-slate-400 p-3 text-center">Chưa có học sinh nào.</p>';
+
+      lucide.createIcons();
+    }
+
+    function renderQuestionsTab() {
+      document.getElementById('q-total-count').textContent = state.questions.length;
+      const container = document.getElementById('questions-list-container');
+      container.innerHTML = state.questions.map((q, idx) => `
+        <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
+          <div class="flex items-start justify-between gap-2">
+            <div class="font-bold text-sm text-slate-900"><span class="text-blue-600">Câu ${idx + 1}:</span> ${escapeHtml(q.text)}</div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button data-edit-q="${idx}" class="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-blue-600" title="Sửa"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+              ${state.questions.length > 1 ? `<button data-delete-q="${idx}" class="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-rose-600" title="Xóa"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : ''}
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5 text-xs">
+            ${['A', 'B', 'C', 'D'].map(k => `
+              <div class="px-2.5 py-1 rounded-lg ${q.correct === k ? 'bg-emerald-100 text-emerald-900 font-bold border border-emerald-300' : 'bg-white text-slate-600 border border-slate-200'}">
+                <strong>${k}.</strong> ${escapeHtml(q.options[k])}
+              </div>`).join('')}
+          </div>
+        </div>`).join('');
+
+      lucide.createIcons();
+    }
+
+    function exportResultsCSV() {
+      const cls = getActiveClass();
+      const rows = [['STT', 'Ho va Ten', ...state.questions.map((_, i) => `Cau ${i + 1}`), 'Tong dung', 'Ty le (%)']];
+      cls.students.forEach((name, idx) => {
+        const sid = idx + 1;
+        let correctCount = 0;
+        const answers = state.questions.map((q, qi) => {
+          const resp = (state.responsesByKey[`${cls.id}__${qi}`] || {})[sid] || '';
+          if (resp === q.correct) correctCount++;
+          return resp ? `${resp}${resp === q.correct ? ' (Dung)' : ''}` : '-';
+        });
+        const pct = Math.round((correctCount / Math.max(1, state.questions.length)) * 100);
+        rows.push([sid, name, ...answers, `${correctCount}/${state.questions.length}`, `${pct}%`]);
+      });
+
+      const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `KetQua_${cls.name.replace(/\s+/g, '_')}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('Đã xuất file Excel (.csv) kết quả lớp học!', 'success');
+    }
+
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        const active = b.dataset.tab === tabName;
+        b.classList.toggle('active', active);
+        b.classList.toggle('text-slate-600', !active);
+      });
+      if (tabName !== 'live') stopCamera();
+      if (tabName === 'live') renderLive();
+      if (tabName === 'classes') renderClassesTab();
+      if (tabName === 'questions') renderQuestionsTab();
+      if (tabName === 'cards') renderCardsPreviewAndPrint();
+      if (tabName === 'settings') {
+        document.getElementById('firebase-url-input').value = state.firebaseUrl;
+      }
+    }
+
+    /* =========================================================================
+       9. GẮN SỰ KIỆN & KHỞI TẠO ỨNG DỤNG
+       ========================================================================= */
+    function bindEvents() {
+      // Điều hướng tab
+      document.getElementById('main-nav').addEventListener('click', e => {
+        const btn = e.target.closest('.tab-btn');
+        if (btn) switchTab(btn.dataset.tab);
+      });
+
+      // Chuyển chế độ 1 thiết bị / Tivi / Điện thoại
+      document.getElementById('mode-switcher').addEventListener('click', e => {
+        const btn = e.target.closest('.mode-pill');
+        if (!btn) return;
+        const newMode = btn.dataset.mode;
+        if (newMode === state.mode) return;
+        disconnectSync();
+        stopCamera();
+        state.mode = newMode;
+        document.querySelectorAll('.mode-pill').forEach(p => {
+          const active = p.dataset.mode === newMode;
+          p.classList.toggle('active', active);
+          p.classList.toggle('text-slate-600', !active);
+        });
+        renderLive();
+      });
+
+      // Chọn lớp trên màn hình Live
+      document.getElementById('live-class-select').addEventListener('change', e => {
+        state.activeClassId = e.target.value;
+        candidateVotes = {};
+        saveState();
+        pushHostStateToFirebase();
+        renderLive();
+      });
+
+      // Chuyển câu hỏi
+      document.getElementById('btn-prev-q').addEventListener('click', () => {
+        if (state.currentQIndex > 0) {
+          state.currentQIndex--;
+          state.stage = 'scanning';
+          candidateVotes = {};
+          pushHostStateToFirebase();
+          renderLive();
+        }
+      });
+      document.getElementById('btn-next-q').addEventListener('click', () => {
+        if (state.currentQIndex < state.questions.length - 1) {
+          state.currentQIndex++;
+          state.stage = 'scanning';
+          candidateVotes = {};
+          pushHostStateToFirebase();
+          renderLive();
+        }
+      });
+
+      // 3 bước hiển thị sư phạm
+      document.querySelectorAll('.stage-btn').forEach(btn => {
+        btn.addEventListener('click', () => setStage(btn.dataset.stage, true));
+      });
+
+      // Quét lại câu này
+      document.getElementById('btn-clear-responses').addEventListener('click', () => {
+        state.responsesByKey[getCurrentQKey()] = {};
+        candidateVotes = {};
+        state.stage = 'scanning';
+        if (state.mode === 'host' && state.isSyncConnected && state.roomCode) {
+          fbRequest(`rooms/${state.roomCode}/responses`, 'PUT', {}).catch(() => {});
+          pushHostStateToFirebase();
+        }
+        showToast('Đã xóa dữ liệu quét của câu hiện tại.', 'info');
+        renderLive();
+      });
+
+      // Bật/tắt âm thanh & Xem kín đáp án GV
+      document.getElementById('btn-sound-toggle').addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        saveState();
+        document.getElementById('btn-sound-toggle').innerHTML =
+          `<i data-lucide="${state.soundEnabled ? 'volume-2' : 'volume-x'}" class="w-4 h-4"></i>`;
+        lucide.createIcons();
+      });
+      document.getElementById('toggle-teacher-peek').addEventListener('change', e => {
+        state.teacherPeek = e.target.checked;
+        renderLive();
+      });
+      document.getElementById('btn-export-csv').addEventListener('click', exportResultsCSV);
+
+      // Nút Camera & Giả lập
+      document.getElementById('btn-cam-start').addEventListener('click', startCamera);
+      document.getElementById('btn-cam-stop').addEventListener('click', stopCamera);
+      document.getElementById('btn-cam-flip').addEventListener('click', () => {
+        useFrontCam = !useFrontCam;
+        startCamera();
+      });
+      document.getElementById('btn-sim-scan').addEventListener('click', simulateClassroomScan);
+      document.getElementById('input-test-image').addEventListener('change', e => {
+        handleTestImageUpload(e.target.files[0]);
+        e.target.value = '';
+      });
+
+      // Firebase Sync buttons
+      document.getElementById('btn-host-start').addEventListener('click', startHostSession);
+      document.getElementById('btn-host-stop').addEventListener('click', disconnectSync);
+      document.getElementById('btn-scanner-join').addEventListener('click', joinScannerSession);
+      document.getElementById('btn-scanner-leave').addEventListener('click', disconnectSync);
+
+      // Tab Lớp học
+      document.getElementById('btn-add-class').addEventListener('click', () => {
+        const input = document.getElementById('new-class-name');
+        const name = input.value.trim();
+        if (!name) return showToast('Vui lòng nhập tên lớp.', 'warn');
+        const id = 'cls_' + Date.now();
+        state.classes.push({ id, name, students: [] });
+        state.activeClassId = id;
+        input.value = '';
+        saveState();
+        renderClassesTab();
+        showToast(`Đã thêm lớp "${name}"!`, 'success');
+      });
+
+      document.getElementById('class-list-container').addEventListener('click', e => {
+        const delBtn = e.target.closest('[data-delete-class]');
+        if (delBtn) {
+          e.stopPropagation();
+          const id = delBtn.dataset.deleteClass;
+          state.classes = state.classes.filter(c => c.id !== id);
+          if (state.activeClassId === id) state.activeClassId = state.classes[0].id;
+          saveState();
+          renderClassesTab();
+          return;
+        }
+        const row = e.target.closest('[data-select-class]');
+        if (row) {
+          state.activeClassId = row.dataset.selectClass;
+          saveState();
+          renderClassesTab();
+        }
+      });
+
+      document.getElementById('btn-save-students').addEventListener('click', () => {
+        const raw = document.getElementById('excel-paste-input').value;
+        const lines = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean).slice(0, 50);
+        const cls = getActiveClass();
+        cls.students = lines;
+        saveState();
+        renderClassesTab();
+        showToast(`Đã lưu ${lines.length} học sinh và gán số thẻ #1 → #${lines.length}!`, 'success');
+      });
+
+      // Tab Câu hỏi
+      document.getElementById('btn-save-question').addEventListener('click', () => {
+        const text = document.getElementById('q-input-text').value.trim();
+        const A = document.getElementById('q-input-a').value.trim();
+        const B = document.getElementById('q-input-b').value.trim();
+        const C = document.getElementById('q-input-c').value.trim();
+        const D = document.getElementById('q-input-d').value.trim();
+        const correct = document.querySelector('input[name="q-correct"]:checked').value;
+        if (!text || !A || !B) return showToast('Vui lòng nhập câu hỏi và ít nhất đáp án A, B.', 'warn');
+
+        const qObj = { text, options: { A, B, C: C || '-', D: D || '-' }, correct };
+        const editIdx = parseInt(document.getElementById('q-edit-index').value, 10);
+        if (editIdx >= 0) {
+          state.questions[editIdx] = qObj;
+          showToast(`Đã cập nhật Câu ${editIdx + 1}!`, 'success');
+        } else {
+          state.questions.push(qObj);
+          showToast(`Đã thêm Câu ${state.questions.length}!`, 'success');
+        }
+        resetQuestionForm();
+        saveState();
+        renderQuestionsTab();
+      });
+
+      document.getElementById('btn-q-cancel-edit').addEventListener('click', resetQuestionForm);
+
+      document.getElementById('questions-list-container').addEventListener('click', e => {
+        const editBtn = e.target.closest('[data-edit-q]');
+        if (editBtn) {
+          const idx = parseInt(editBtn.dataset.editQ, 10);
+          const q = state.questions[idx];
+          document.getElementById('q-edit-index').value = idx;
+          document.getElementById('q-form-title').innerHTML = `<i data-lucide="pencil" class="w-5 h-5 text-blue-600"></i> Đang sửa Câu ${idx + 1}`;
+          document.getElementById('btn-q-cancel-edit').classList.remove('hidden');
+          document.getElementById('q-input-text').value = q.text;
+          document.getElementById('q-input-a').value = q.options.A;
+          document.getElementById('q-input-b').value = q.options.B;
+          document.getElementById('q-input-c').value = q.options.C;
+          document.getElementById('q-input-d').value = q.options.D;
+          const radio = document.querySelector(`input[name="q-correct"][value="${q.correct}"]`);
+          if (radio) radio.checked = true;
+          lucide.createIcons();
+          return;
+        }
+        const delBtn = e.target.closest('[data-delete-q]');
+        if (delBtn) {
+          const idx = parseInt(delBtn.dataset.deleteQ, 10);
+          state.questions.splice(idx, 1);
+          if (state.currentQIndex >= state.questions.length) state.currentQIndex = 0;
+          saveState();
+          renderQuestionsTab();
+          showToast('Đã xóa câu hỏi.', 'info');
+        }
+      });
+
+      document.getElementById('btn-reset-sample-q').addEventListener('click', () => {
+        state.questions = JSON.parse(JSON.stringify(DEFAULT_QUESTIONS));
+        state.currentQIndex = 0;
+        saveState();
+        renderQuestionsTab();
+        showToast('Đã nạp lại 5 câu hỏi mẫu!', 'success');
+      });
+
+      // Tab In thẻ
+      document.getElementById('btn-render-cards').addEventListener('click', renderCardsPreviewAndPrint);
+      document.getElementById('btn-print-cards').addEventListener('click', () => {
+        renderCardsPreviewAndPrint();
+        setTimeout(() => window.print(), 120);
+      });
+
+      // Tab Cài đặt Firebase
+      document.getElementById('btn-save-firebase').addEventListener('click', () => {
+        state.firebaseUrl = cleanFirebaseUrl(document.getElementById('firebase-url-input').value);
+        saveState();
+        showToast('Đã lưu địa chỉ Firebase Realtime Database!', 'success');
+      });
+      document.getElementById('btn-test-firebase').addEventListener('click', async () => {
+        const resEl = document.getElementById('firebase-test-result');
+        const url = cleanFirebaseUrl(document.getElementById('firebase-url-input').value);
+        state.firebaseUrl = url;
+        saveState();
+        resEl.className = 'text-xs p-3 rounded-xl font-medium bg-slate-100 text-slate-700';
+        resEl.textContent = 'Đang kiểm tra kết nối tới Firebase...';
+        resEl.classList.remove('hidden');
+        try {
+          await fbRequest('rooms/_ping', 'PUT', { ok: true, ts: Date.now() });
+          resEl.className = 'text-xs p-3 rounded-xl font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200';
+          resEl.textContent = '✓ Kết nối Firebase thành công! Đại Ca đã có thể dùng chế độ 2 thiết bị (Tivi ↔ Điện thoại).';
+        } catch (err) {
+          resEl.className = 'text-xs p-3 rounded-xl font-semibold bg-rose-50 text-rose-800 border border-rose-200';
+          resEl.textContent = '✗ Không kết nối được: ' + err.message;
+        }
+      });
+    }
+
+    function resetQuestionForm() {
+      document.getElementById('q-edit-index').value = '-1';
+      document.getElementById('q-form-title').innerHTML = '<i data-lucide="plus-circle" class="w-5 h-5 text-blue-600"></i> Thêm câu hỏi mới';
+      document.getElementById('btn-q-cancel-edit').classList.add('hidden');
+      document.getElementById('q-input-text').value = '';
+      document.getElementById('q-input-a').value = '';
+      document.getElementById('q-input-b').value = '';
+      document.getElementById('q-input-c').value = '';
+      document.getElementById('q-input-d').value = '';
+      lucide.createIcons();
+    }
+
+    // Khởi chạy ứng dụng
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      bindEvents();
+      renderLive();
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>
